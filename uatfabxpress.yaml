@@ -1,0 +1,85 @@
+trigger:
+  branches:
+    include:
+      - FabxpressUAT
+
+# ================= VARIABLES =================
+variables:
+  pythonVersion: '3.11'
+  buildId: $(Build.BuildId)
+  timestamp: $[format('{0:yyyyMMdd}', pipeline.startTime)]
+  baseName: 'fabxpress'
+  artifactName: '$(baseName)_$(buildId)_$(timestamp).zip'
+
+  s3Bucket: 'cloud9data'
+  s3Key: 'fabxpress-deploy/uat/$(artifactName)'
+  awsRegion: 'ap-south-1'
+
+  uatInstanceId: 'i-06002b6a85e2a0030'
+
+# ================= STAGES =================
+stages:
+
+# ===========================================================
+# BUILD STAGE — Package app & upload to S3
+# ===========================================================
+- stage: Build
+  displayName: 'Build and Upload FabXpress App'
+  jobs:
+    - job: BuildJob
+      displayName: 'Build & Upload'
+      pool:
+        vmImage: 'windows-latest'
+      steps:
+        - checkout: self
+
+        - task: UsePythonVersion@0
+          inputs:
+            versionSpec: '$(pythonVersion)'
+            addToPath: true
+          displayName: 'Use Python $(pythonVersion)'
+
+        - script: |
+            python --version
+          displayName: 'Verify Python Version'
+
+        # ❌ REMOVED pip install (not compatible with 3.11 + old Flask)
+
+        - powershell: |
+            Remove-Item -Recurse -Force .git -ErrorAction SilentlyContinue
+            Compress-Archive -Path * -DestinationPath $(artifactName) -Force
+          displayName: 'Zip Application Files'
+
+        - task: AWSCLI@1
+          displayName: 'Upload Artifact to S3'
+          inputs:
+            awsCredentials: 'Aws-Service-connection'
+            regionName: '$(awsRegion)'
+            awsCommand: 's3'
+            awsSubCommand: 'cp'
+            awsArguments: '$(System.DefaultWorkingDirectory)\$(artifactName) s3://$(s3Bucket)/$(s3Key)'
+
+# ===========================================================
+# UAT STAGE — Approval via environment “UAT”
+# ===========================================================
+- stage: UAT
+  displayName: 'Deploy to UAT Environment'
+  dependsOn: Build
+  jobs:
+    - deployment: DeployToUAT
+      displayName: 'Deploy to UAT EC2 via SSM'
+      environment: UAT
+      pool:
+        vmImage: 'ubuntu-latest'
+      strategy:
+        runOnce:
+          deploy:
+            steps:
+              - task: AWSCLI@1
+                displayName: 'Deploy to UAT Instance via SSM'
+                inputs:
+                  awsCredentials: 'Aws-Service-connection'
+                  regionName: '$(awsRegion)'
+                  awsCommand: 'ssm'
+                  awsSubCommand: 'send-command'
+                  awsArguments: '--instance-ids $(uatInstanceId) --document-name "AWS-RunPowerShellScript" --comment "Deploy FabXpress App to UAT" --parameters "{\"commands\":[\"& ''C:\\Program Files\\Amazon\\AWSCLIV2\\aws.exe'' s3 cp s3://$(s3Bucket)/$(s3Key) C:\\UAT-BUILD\\fabxpress-python\\$(artifactName) --region $(awsRegion)\",\"Expand-Archive -Path C:\\UAT-BUILD\\fabxpress-python\\$(artifactName) -DestinationPath C:\\jfsl_cloud\\dev\\fabric -Force\"]}"'

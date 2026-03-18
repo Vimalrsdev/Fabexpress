@@ -1,0 +1,63 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Flask instance folder (if using)
+instance/
+*.db
+
+# Environment variables / secrets
+.env
+.env.*
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+.pyenv/
+
+# VS Code settings
+.vscode/
+
+# PyCharm settings
+.idea/
+
+# Mac OS
+.DS_Store
+
+# Logs and local dev files
+*.log
+*.sqlite3
+
+# Coverage reports
+htmlcov/
+.coverage
+.tox/
+.nox/
+coverage.xml
+*.cover
+
+# Test results
+.pytest_cache/
+nosetests.xml
+test-results/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Jupyter notebooks (if any)
+.ipynb_checkpoints/
+
+# Docker
+*.pid
+docker-compose.override.yml
+
+# GitHub Codespaces
+.devcontainer/
